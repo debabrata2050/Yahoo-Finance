@@ -1,62 +1,83 @@
 import type { HistoricalDataResult, HistoricalRow, Interval, QuoteSuggestion } from '../types/finance';
 
-const DEFAULT_PROXIES = [
-  'https://corsproxy.io/?',
-  'https://api.allorigins.win/raw?url=',
-];
-
 /**
- * Fetch URL with automatic environment detection:
- * - In Development (Vite): uses local `/api/yahoo` proxy (no CORS block)
- * - In Production (GitHub Pages): uses configured CORS proxy failover
+ * Robust Multi-Strategy Proxy Fetcher for Yahoo Finance:
+ * 1. Local Development (Vite): uses `/api/yahoo` local proxy
+ * 2. Production (GitHub Pages): tries multiple open CORS endpoints with timeouts
  */
-async function fetchWithProxy(targetUrl: string): Promise<Response> {
+async function fetchYahooJson(targetUrl: string): Promise<any> {
   const isDev = import.meta.env.DEV;
 
-  // Local development: use Vite dev proxy
+  // Strategy 1: Local Vite dev proxy
   if (isDev && targetUrl.startsWith('https://query1.finance.yahoo.com')) {
     try {
       const devUrl = targetUrl.replace('https://query1.finance.yahoo.com', '/api/yahoo');
       const devRes = await fetch(devUrl, {
         headers: { Accept: 'application/json' },
       });
-      if (devRes.ok) return devRes;
+      if (devRes.ok) {
+        return await devRes.json();
+      }
     } catch (err) {
-      console.warn('Dev proxy error, falling back to public proxies:', err);
+      console.warn('Dev proxy error, falling back to public CORS proxies:', err);
     }
   }
 
-  // Production / GitHub Pages fallback
-  let lastError: Error | null = null;
+  // Strategy 2: allorigins.win JSON wrapper
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`;
+    
+    const res = await fetch(proxyUrl, { signal: controller.signal });
+    clearTimeout(timer);
 
-  for (const proxy of DEFAULT_PROXIES) {
-    try {
-      let finalUrl: string;
-      if (proxy.endsWith('=')) {
-        finalUrl = `${proxy}${encodeURIComponent(targetUrl)}`;
-      } else if (proxy.endsWith('?')) {
-        finalUrl = `${proxy}${encodeURIComponent(targetUrl)}`;
-      } else {
-        finalUrl = proxy.includes('%s')
-          ? proxy.replace('%s', encodeURIComponent(targetUrl))
-          : `${proxy.replace(/\/$/, '')}/${encodeURIComponent(targetUrl)}`;
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.contents) {
+        const parsed = JSON.parse(data.contents);
+        if (parsed) return parsed;
       }
-
-      const response = await fetch(finalUrl, {
-        headers: {
-          Accept: 'application/json',
-        },
-      });
-
-      if (response.ok) {
-        return response;
-      }
-    } catch (err: any) {
-      lastError = err;
     }
+  } catch (err) {
+    console.warn('allorigins proxy error, trying next fallback:', err);
   }
 
-  throw new Error(lastError?.message || 'Failed to fetch Yahoo Finance API. Check network connection.');
+  // Strategy 3: codetabs proxy
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    const proxyUrl = `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`;
+
+    const res = await fetch(proxyUrl, { signal: controller.signal });
+    clearTimeout(timer);
+
+    if (res.ok) {
+      const data = await res.json();
+      if (data) return data;
+    }
+  } catch (err) {
+    console.warn('codetabs proxy error, trying direct:', err);
+  }
+
+  // Strategy 4: Direct fetch (works if browser/extension allows)
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(targetUrl, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    clearTimeout(timer);
+
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch (err) {
+    console.warn('Direct fetch failed:', err);
+  }
+
+  throw new Error('Could not connect to Yahoo Finance data stream. Please check network connection.');
 }
 
 /**
@@ -71,8 +92,7 @@ export async function searchQuotes(query: string): Promise<QuoteSuggestion[]> {
     query.trim()
   )}&lang=en-US&region=US&quotesCount=8&newsCount=0&listsCount=0&enableFuzzyQuery=false&enableNavLinks=false&enableEnhancedTrivialQuery=true`;
 
-  const response = await fetchWithProxy(endpoint);
-  const data = await response.json();
+  const data = await fetchYahooJson(endpoint);
 
   if (!data || !Array.isArray(data.quotes)) {
     return [];
@@ -107,8 +127,7 @@ export async function fetchHistoricalData(
     cleanSymbol
   )}&userYfid=true&lang=en-US&region=US`;
 
-  const response = await fetchWithProxy(endpoint);
-  const data = await response.json();
+  const data = await fetchYahooJson(endpoint);
 
   if (data?.chart?.error) {
     throw new Error(data.chart.error.description || 'Yahoo Finance API returned an error.');
