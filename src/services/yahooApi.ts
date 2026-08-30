@@ -1,50 +1,36 @@
 import type { HistoricalDataResult, HistoricalRow, Interval, QuoteSuggestion } from '../types/finance';
 
 /**
- * Universal Yahoo Finance Fetcher:
- * 1. Cloudflare Pages / Vercel Edge: `/api/yahoo?url=...`
- * 2. Local Vite Dev Proxy: `/api/yahoo/...`
- * 3. Public CORS Fallback Proxies
+ * Universal Yahoo Finance Fetcher
+ * Works in Local Dev (Vite proxy), Cloudflare Pages (/api/yahoo/[[path]]), and Fallback Proxies
  */
-async function fetchYahooJson(targetUrl: string): Promise<any> {
+async function fetchYahooJson(apiPath: string): Promise<any> {
   const isDev = import.meta.env.DEV;
 
-  // Strategy 1: Local Vite dev proxy
-  if (isDev && targetUrl.startsWith('https://query1.finance.yahoo.com')) {
-    try {
-      const devUrl = targetUrl.replace('https://query1.finance.yahoo.com', '/api/yahoo');
-      const devRes = await fetch(devUrl, {
-        headers: { Accept: 'application/json' },
-      });
-      if (devRes.ok) {
-        return await devRes.json();
-      }
-    } catch (err) {
-      console.warn('Dev proxy error, trying next strategy:', err);
-    }
-  }
-
-  // Strategy 2: Cloudflare Pages Functions (/api/yahoo?url=...)
+  // Strategy 1: Direct relative /api/yahoo (Works in local Vite dev & Cloudflare Pages)
   try {
-    const cfUrl = `/api/yahoo?url=${encodeURIComponent(targetUrl)}`;
-    const cfRes = await fetch(cfUrl, {
+    const localUrl = `/api/yahoo${apiPath}`;
+    const res = await fetch(localUrl, {
       headers: { Accept: 'application/json' },
     });
-    if (cfRes.ok) {
-      const data = await cfRes.json();
+    if (res.ok) {
+      const data = await res.json();
       if (data && (data.chart || data.quotes)) {
         return data;
       }
     }
   } catch (err) {
-    // Expected to fail on GitHub Pages static host, fallback continues
+    if (isDev) {
+      console.warn('Local proxy error:', err);
+    }
   }
 
-  // Strategy 3: allorigins.win JSON wrapper
+  // Strategy 2: allorigins JSON wrapper fallback for standalone static hosts (GitHub Pages)
+  const fullTargetUrl = `https://query1.finance.yahoo.com${apiPath}`;
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
-    const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`;
+    const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(fullTargetUrl)}`;
     
     const res = await fetch(proxyUrl, { signal: controller.signal });
     clearTimeout(timer);
@@ -56,14 +42,14 @@ async function fetchYahooJson(targetUrl: string): Promise<any> {
       }
     }
   } catch (err) {
-    console.warn('allorigins proxy error:', err);
+    console.warn('allorigins proxy failed:', err);
   }
 
-  // Strategy 4: codetabs proxy
+  // Strategy 3: codetabs proxy fallback
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
-    const proxyUrl = `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`;
+    const proxyUrl = `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(fullTargetUrl)}`;
 
     const res = await fetch(proxyUrl, { signal: controller.signal });
     clearTimeout(timer);
@@ -72,10 +58,10 @@ async function fetchYahooJson(targetUrl: string): Promise<any> {
       return await res.json();
     }
   } catch (err) {
-    console.warn('codetabs proxy error:', err);
+    console.warn('codetabs proxy failed:', err);
   }
 
-  throw new Error('Could not connect to Yahoo Finance data stream. Check network connection or proxy setup.');
+  throw new Error('Could not connect to Yahoo Finance data stream. Please verify your connection.');
 }
 
 /**
@@ -86,11 +72,11 @@ export async function searchQuotes(query: string): Promise<QuoteSuggestion[]> {
     return [];
   }
 
-  const endpoint = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(
+  const apiPath = `/v1/finance/search?q=${encodeURIComponent(
     query.trim()
   )}&lang=en-US&region=US&quotesCount=8&newsCount=0&listsCount=0&enableFuzzyQuery=false&enableNavLinks=false&enableEnhancedTrivialQuery=true`;
 
-  const data = await fetchYahooJson(endpoint);
+  const data = await fetchYahooJson(apiPath);
 
   if (!data || !Array.isArray(data.quotes)) {
     return [];
@@ -119,13 +105,13 @@ export async function fetchHistoricalData(
   interval: Interval = '1d'
 ): Promise<HistoricalDataResult> {
   const cleanSymbol = symbol.trim().toUpperCase();
-  const endpoint = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+  const apiPath = `/v8/finance/chart/${encodeURIComponent(
     cleanSymbol
   )}?events=capitalGain%7Cdiv%7Csplit&formatted=true&includeAdjustedClose=true&interval=${interval}&period1=${period1}&period2=${period2}&symbol=${encodeURIComponent(
     cleanSymbol
   )}&userYfid=true&lang=en-US&region=US`;
 
-  const data = await fetchYahooJson(endpoint);
+  const data = await fetchYahooJson(apiPath);
 
   if (data?.chart?.error) {
     throw new Error(data.chart.error.description || 'Yahoo Finance API returned an error.');
