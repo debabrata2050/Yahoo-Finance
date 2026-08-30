@@ -1,9 +1,10 @@
 import type { HistoricalDataResult, HistoricalRow, Interval, QuoteSuggestion } from '../types/finance';
 
 /**
- * Robust Multi-Strategy Proxy Fetcher for Yahoo Finance:
- * 1. Local Development (Vite): uses `/api/yahoo` local proxy
- * 2. Production (GitHub Pages): tries multiple open CORS endpoints with timeouts
+ * Universal Yahoo Finance Fetcher:
+ * 1. Cloudflare Pages / Vercel Edge: `/api/yahoo?url=...`
+ * 2. Local Vite Dev Proxy: `/api/yahoo/...`
+ * 3. Public CORS Fallback Proxies
  */
 async function fetchYahooJson(targetUrl: string): Promise<any> {
   const isDev = import.meta.env.DEV;
@@ -19,14 +20,30 @@ async function fetchYahooJson(targetUrl: string): Promise<any> {
         return await devRes.json();
       }
     } catch (err) {
-      console.warn('Dev proxy error, falling back to public CORS proxies:', err);
+      console.warn('Dev proxy error, trying next strategy:', err);
     }
   }
 
-  // Strategy 2: allorigins.win JSON wrapper
+  // Strategy 2: Cloudflare Pages Functions (/api/yahoo?url=...)
+  try {
+    const cfUrl = `/api/yahoo?url=${encodeURIComponent(targetUrl)}`;
+    const cfRes = await fetch(cfUrl, {
+      headers: { Accept: 'application/json' },
+    });
+    if (cfRes.ok) {
+      const data = await cfRes.json();
+      if (data && (data.chart || data.quotes)) {
+        return data;
+      }
+    }
+  } catch (err) {
+    // Expected to fail on GitHub Pages static host, fallback continues
+  }
+
+  // Strategy 3: allorigins.win JSON wrapper
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7000);
+    const timer = setTimeout(() => controller.abort(), 6000);
     const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`;
     
     const res = await fetch(proxyUrl, { signal: controller.signal });
@@ -35,49 +52,30 @@ async function fetchYahooJson(targetUrl: string): Promise<any> {
     if (res.ok) {
       const data = await res.json();
       if (data && data.contents) {
-        const parsed = JSON.parse(data.contents);
-        if (parsed) return parsed;
+        return JSON.parse(data.contents);
       }
     }
   } catch (err) {
-    console.warn('allorigins proxy error, trying next fallback:', err);
+    console.warn('allorigins proxy error:', err);
   }
 
-  // Strategy 3: codetabs proxy
+  // Strategy 4: codetabs proxy
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
+    const timer = setTimeout(() => controller.abort(), 5000);
     const proxyUrl = `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`;
 
     const res = await fetch(proxyUrl, { signal: controller.signal });
     clearTimeout(timer);
 
     if (res.ok) {
-      const data = await res.json();
-      if (data) return data;
-    }
-  } catch (err) {
-    console.warn('codetabs proxy error, trying direct:', err);
-  }
-
-  // Strategy 4: Direct fetch (works if browser/extension allows)
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(targetUrl, {
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-    });
-    clearTimeout(timer);
-
-    if (res.ok) {
       return await res.json();
     }
   } catch (err) {
-    console.warn('Direct fetch failed:', err);
+    console.warn('codetabs proxy error:', err);
   }
 
-  throw new Error('Could not connect to Yahoo Finance data stream. Please check network connection.');
+  throw new Error('Could not connect to Yahoo Finance data stream. Check network connection or proxy setup.');
 }
 
 /**
