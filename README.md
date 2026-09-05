@@ -2,7 +2,6 @@
 
 > Modern, blazing-fast, and premium market data explorer & CSV exporter for global stocks, ETFs, indices, and crypto tickers.
 
-[![Live Demo](https://img.shields.io/badge/Demo-Live%20Website-722F99?style=for-the-badge&logo=googlechrome&logoColor=white)](https://debabrata2050.github.io/Yahoo-Finance/)
 [![GitHub Repo](https://img.shields.io/badge/GitHub-Repository-221830?style=for-the-badge&logo=github&logoColor=white)](https://github.com/debabrata2050/Yahoo-Finance)
 [![React 19](https://img.shields.io/badge/React-19.2-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -76,26 +75,6 @@ Open [http://127.0.0.1:5173/](http://127.0.0.1:5173/) in your browser.
 npm run build
 ```
 
----
-
-## 🌐 Deployment
-
-### Deploy to GitHub Pages
-The project includes a ready-to-use GitHub Actions workflow at `.github/workflows/deploy.yml`.
-1. Go to repository **Settings** → **Pages**.
-2. Under **Build and deployment** → **Source**, select **GitHub Actions**.
-3. Push to `main` branch to trigger auto-build & deploy.
-
-### Deploy to Cloudflare Pages (Recommended for Zero-CORS)
-1. In Cloudflare Dashboard, go to **Workers & Pages** → **Create Application** → **Pages** tab.
-2. Connect your GitHub repository `debabrata2050/Yahoo-Finance`.
-3. Set build settings:
-   - **Framework preset**: `Vite`
-   - **Build command**: `npm run build`
-   - **Build output directory**: `dist`
-4. Click **Save and Deploy**. Both frontend and the `/api/yahoo` edge function will be live.
-
----
 
 ## 👤 Author
 
