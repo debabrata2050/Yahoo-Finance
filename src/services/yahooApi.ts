@@ -2,12 +2,12 @@ import type { HistoricalDataResult, HistoricalRow, Interval, QuoteSuggestion } f
 
 /**
  * Universal Yahoo Finance Fetcher
- * Works in Local Dev (Vite proxy), Cloudflare Pages (/api/yahoo/[[path]]), and Fallback Proxies
+ * Uses Nitro in development and on Cloudflare Workers, with static-host fallbacks.
  */
 async function fetchYahooJson(apiPath: string): Promise<any> {
   const isDev = import.meta.env.DEV;
 
-  // Strategy 1: Direct relative /api/yahoo (Works in local Vite dev & Cloudflare Pages)
+  // Strategy 1: Same-origin Nitro route
   try {
     const localUrl = `/api/yahoo${apiPath}`;
     const res = await fetch(localUrl, {

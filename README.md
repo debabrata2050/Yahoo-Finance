@@ -29,7 +29,7 @@
   - `#FF9292` (Soft Coral Red)
 - 🌓 **Multi-Theme Support**: Dark Mode, Light Mode, and Auto System Mode with instant persistence.
 - 📱 **100% Fluid Responsive Layout**: Seamless experience across mobile phones (iPhone SE, Android), tablets, laptops, and 4K ultrawide monitors.
-- ⚡ **Zero-CORS Edge Proxy**: Integrated Cloudflare Pages Functions (`functions/api/yahoo/[[path]].ts`) + Vite dev proxy for reliable server-side data streaming without CORS roadblocks.
+- ⚡ **Yahoo Finance proxy** — Nitro handles search and chart requests under `/api/yahoo/` in local development and on Cloudflare Workers.
 
 ---
 
@@ -47,7 +47,7 @@
 - **Charts**: `@tradingview/lightweight-charts` v5
 - **Icons**: `lucide-react`
 - **Styling**: Modern Vanilla CSS Design Tokens (Dark / Light / System Glassmorphism)
-- **Deployment**: GitHub Actions CI/CD (`.github/workflows/deploy.yml`) & Cloudflare Pages Edge Functions
+- **Deployment** — Cloudflare Workers with Nitro and a separate static GitHub Pages build.
 
 ---
 
@@ -75,6 +75,25 @@ Open [http://127.0.0.1:5173/](http://127.0.0.1:5173/) in your browser.
 npm run build
 ```
 
+### 5. Preview and deploy to Cloudflare Workers
+
+Use Node.js 24. After building, run `npm run preview` to test the Worker locally.
+Open the URL printed by Wrangler and try `/api/yahoo/v1/finance/search?q=AAPL`.
+Stop the preview with Ctrl+C.
+
+```bash
+npx wrangler login
+npm run deploy
+```
+
+The deploy script rebuilds the app and publishes the `yahoo-finance` Worker.
+[Nitro](https://nitro.build/deploy/providers/cloudflare) generates the Worker
+entry point and asset paths in `.output/server/wrangler.json` from the root
+`wrangler.json`. Wrangler picks up that generated configuration automatically.
+
+For Cloudflare Workers Builds, use `npm run build` as the build command
+and `npx wrangler deploy` as the deploy command.
+GitHub Pages uses `npm run build -- --mode github` to generate a static `dist/` without the Worker.
 
 ## 👤 Author
 

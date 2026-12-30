@@ -5,6 +5,10 @@ node_modules/
 
 # Production output
 dist/
+.output/
+.nitro/
+.wrangler/
+.dev.vars*
 dist-ssr/
 build/
 
